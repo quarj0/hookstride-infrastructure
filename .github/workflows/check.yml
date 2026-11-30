@@ -1,0 +1,23 @@
+name: Infrastructure checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: bash tests/check.sh
+      - run: docker compose -f coolify/backup.compose.yml config --quiet
+        env:
+          HOOKSTRIDE_OPERATOR_IMAGE: hookstride-ops:0123456789abcdef0123456789abcdef01234567
+          HOOKSTRIDE_SOURCE_DATABASE_URL: postgresql://placeholder
+          HOOKSTRIDE_BACKUP_AGE_RECIPIENT: placeholder
+          HOOKSTRIDE_BACKUP_S3_ENDPOINT: https://example.invalid
+          HOOKSTRIDE_BACKUP_S3_BUCKET: placeholder
+          HOOKSTRIDE_BACKUP_S3_ACCESS_KEY_ID: placeholder
+          HOOKSTRIDE_BACKUP_S3_SECRET_ACCESS_KEY: placeholder
+          HOOKSTRIDE_BACKUP_HEARTBEAT_URL: https://example.invalid
