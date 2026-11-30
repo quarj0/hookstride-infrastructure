@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Coolify control-plane backup
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=hookstride-coolify-backup.service
+
+[Install]
+WantedBy=timers.target

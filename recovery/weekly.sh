@@ -7,6 +7,11 @@ umask 077
 dir=/root/.config/hookstride/weekly
 here=$(cd "$(dirname "$0")/.." && pwd)
 [[ -f "$dir/DEDICATED_RECOVERY_HOST" ]]
+for secret in storage.env signing.env backup.agekey heartbeat.url; do
+  [[ $(stat -c '%u:%a' "$dir/$secret") == 0:600 ]]
+done
+if grep -Ev '^(HOOKSTRIDE_BACKUP_S3_(PROVIDER|ENDPOINT|REGION|BUCKET|ACCESS_KEY_ID|SECRET_ACCESS_KEY)=|#|$)' "$dir/storage.env" >/dev/null; then exit 1; fi
+if grep -Ev '^(WEBHOOK_SIGNING_(KEYS|ACTIVE_KEY_ID)=|#|$)' "$dir/signing.env" >/dev/null; then exit 1; fi
 [[ ! -e /data/coolify && ! -e /root/.config/hookstride/neon-sync ]]
 exec 9>/run/lock/hookstride-weekly-recovery.lock
 flock -n 9
@@ -24,7 +29,7 @@ db="hookstride-dr-db-$suffix"
 restore="hookstride-dr-restore-$suffix"
 fetch="hookstride-dr-fetch-$suffix"
 cleanup() {
-    docker rm -f "$restore" "$fetch" "$db" >/dev/null 2>&1 || true
+    docker rm -fv "$restore" "$fetch" "$db" >/dev/null 2>&1 || true
     docker network rm "$network" >/dev/null 2>&1 || true
     rm -rf -- "$work" "$download"
 }
@@ -57,7 +62,8 @@ chmod 600 "$work/cert/server.key"
 chmod 755 "$work/cert"
 install -o 10001 -g 10001 -m 400 "$dir/backup.agekey" "$work/keys/backup.agekey"
 chown 10001:10001 "$work/keys"
-export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+POSTGRES_PASSWORD=$(openssl rand -hex 32)
+export POSTGRES_PASSWORD
 docker run -d --name "$db" --network "$network" --network-alias "$db" \
   -e POSTGRES_PASSWORD -e POSTGRES_DB=hookstride_recovery \
   --tmpfs /var/lib/postgresql:rw,nosuid,size=2g \
