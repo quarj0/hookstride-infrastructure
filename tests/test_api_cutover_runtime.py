@@ -1,0 +1,135 @@
+"""Real Nginx reload stress on isolated loopback synthetic backends only."""
+import concurrent.futures
+import http.server
+import importlib.util
+import json
+import os
+from pathlib import Path
+import socket
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("api_cutover", Path(__file__).resolve().parents[1] / "deploy/api_cutover.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+TOKEN = "local-synthetic-token"
+
+
+class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 256
+    daemon_threads = True
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        code = 200
+        if self.path == "/hold/":
+            self.server.entered.set()
+            if not self.server.release.wait(20):
+                code = 503
+        elif self.path == "/control/v1/me/":
+            if self.headers.get("Authorization") != "Bearer " + TOKEN:
+                code = 401
+        elif self.path != "/ready/":
+            code = 404
+        payload = json.dumps({"email": "synthetic@example.invalid", "slot": self.server.slot}).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+class Tests(unittest.TestCase):
+    def test_reload_and_rollback_under_concurrency(self):
+        servers = []
+        with tempfile.TemporaryDirectory(prefix="hookstride-cutover-") as directory:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", 0))
+                public = s.getsockname()[1]
+                for slot in ("blue", "green"):
+                    server = Server(("127.0.0.1", 0), Handler)
+                    server.slot = slot
+                    server.entered = threading.Event()
+                    server.release = threading.Event()
+                    servers.append(server)
+                    threading.Thread(target=server.serve_forever, daemon=True).start()
+            ports = (public, *(server.server_port for server in servers))
+            controller = module.Controller(directory, ports, "synthetic.example.invalid", TOKEN)
+            stop = threading.Event()
+            start = threading.Barrier(17)
+
+            def request(path):
+                req = urllib.request.Request(f"http://127.0.0.1:{public}{path}", headers={"Authorization": "Bearer " + TOKEN})
+                with urllib.request.urlopen(req, timeout=10) as response:
+                    body = json.load(response)
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(body["slot"], response.headers["X-Hookstride-Candidate-Slot"])
+                    return body["slot"]
+
+            def reader():
+                start.wait(timeout=20)
+                count = 0
+                while not stop.is_set() or count < 500:
+                    request("/control/v1/me/")
+                    count += 1
+                    if count >= 10000:
+                        raise AssertionError("cutover did not finish within bounded load")
+                return count
+
+            try:
+                controller.init("blue")
+                with concurrent.futures.ThreadPoolExecutor(max_workers=17) as pool:
+                    hold = pool.submit(request, "/hold/")
+                    self.assertTrue(servers[0].entered.wait(5))
+                    readers = [pool.submit(reader) for _ in range(16)]
+                    start.wait(timeout=20)
+                    try:
+                        for n in range(12):
+                            controller.switch("green" if n % 2 == 0 else "blue")
+                            if n == 0:
+                                servers[0].release.set()
+                                self.assertEqual(hold.result(timeout=10), "blue")
+                        # Fail only post-switch validation and prove rollback under load.
+                        real_wait = controller.wait
+                        failed = False
+
+                        def fail_candidate(port, expected=None):
+                            nonlocal failed
+                            if port == public and expected == "green" and not failed:
+                                failed = True
+                                raise module.CutoverError("synthetic post-switch failure")
+                            return real_wait(port, expected)
+
+                        with patch.object(controller, "wait", side_effect=fail_candidate):
+                            with self.assertRaisesRegex(module.CutoverError, "previous slot restored"):
+                                controller.switch("green")
+                        self.assertTrue(failed)
+                        self.assertEqual(request("/control/v1/me/"), "blue")
+                        self.assertEqual(module.active(controller.path.read_text(), ports), "blue")
+                    finally:
+                        stop.set()
+                        servers[0].release.set()
+                    total = sum(f.result(timeout=90) for f in readers)
+                    self.assertGreaterEqual(total, 8000)
+                    print(f"Verified {total} successful concurrent profile reads across 12 cutovers and rollback")
+            finally:
+                if (Path(directory) / "nginx.pid").exists():
+                    controller.stop()
+                    deadline = time.monotonic() + 10
+                    while (Path(directory) / "nginx.pid").exists() and time.monotonic() < deadline:
+                        time.sleep(0.1)
+                for server in servers:
+                    server.shutdown()
+                    server.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()
