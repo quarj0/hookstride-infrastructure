@@ -25,7 +25,7 @@ docker run --rm --name hookstride-portable-backup --network coolify \
   -v /data/coolify/ssl/coolify-ca.crt:/run/hookstride-db/ca.crt:ro \
   -v /var/lib/hookstride-backups:/backups \
   -v "$dir/check-source.py:/app/check-source.py:ro" \
-  "$image" sh -ec 'python /app/check-source.py && python scripts/ops/database_sync.py archive-daily' > "$result"
+  "$image" sh -ec 'python /app/check-source.py >&2 && exec python scripts/ops/database_sync.py archive-daily' > "$result"
 /opt/hookstride-infrastructure/backup/sign-and-publish.sh "$result"
 cat "$result"
 python3 /opt/hookstride-infrastructure/neon/heartbeat.py "$dir/heartbeat.url"
