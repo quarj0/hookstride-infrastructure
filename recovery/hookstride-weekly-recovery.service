@@ -1,0 +1,12 @@
+[Unit]
+Description=Hookstride isolated weekly recovery verification
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+TimeoutStartSec=60min
+ExecStart=/bin/bash /opt/hookstride-infrastructure/recovery/weekly.sh

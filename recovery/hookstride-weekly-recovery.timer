@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly isolated recovery verification
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00 UTC
+Persistent=true
+Unit=hookstride-weekly-recovery.service
+
+[Install]
+WantedBy=timers.target
