@@ -8,7 +8,9 @@
 - [x] Document planned migration, outage restore, fencing and application/Coolify recovery procedure.
 - [ ] CI execution and independent review.
 - [ ] Disposable Ubuntu 24.04 host bootstrap and complete end-to-end restore drill.
-- [ ] Automate version-specific Coolify configuration export/restore and DB role/certificate creation.
+- [x] Add guarded fresh database role creation and effective permission audit.
+- [x] Add opt-in source-pinned alternative backup scheduler.
+- [ ] Automate version-specific Coolify configuration export/restore and certificate/resource creation.
 - [ ] Signed backup manifest and backup-time sequence/row verification.
 - [ ] Rehearse production/staging deployments without real deliveries or payments.
 - [ ] Confirm independent recovery key custody, remote retention and weekly recovery automation.

@@ -1,0 +1,12 @@
+[Unit]
+Description=Hookstride daily verified encrypted database archive
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+TimeoutStartSec=30min
+ExecStart=/bin/bash /root/.config/hookstride/backup/run.sh
