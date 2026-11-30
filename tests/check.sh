@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-bash -n recovery/rehearse.sh
-bash -n tests/check.sh
+while IFS= read -r -d '' script; do bash -n "$script"; done < <(find bootstrap recovery neon tests -name '*.sh' -print0)
+python3 -m py_compile neon/patch_operator.py neon/heartbeat.py recovery/verify.py
+python3 tests/test_patch.py
 grep -Fxq 'hostnossl all all all reject' postgres/pg_hba.conf
 grep -Fxq 'hostnossl replication all all reject' postgres/pg_hba.conf
 grep -Fxq 'fsync = on' postgres/postgresql.conf

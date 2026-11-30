@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Hookstride Neon recovery synchronization
+
+[Timer]
+OnCalendar=*-*-* 01:00:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=hookstride-neon-sync.service
+
+[Install]
+WantedBy=timers.target

@@ -8,7 +8,7 @@ The database backup is a logical public-schema archive, not a complete PostgreSQ
 
 ## Planned migration
 
-1. Prepare a new Ubuntu 24.04 host using the example inventory. Run `ansible-playbook -i <private-inventory> ansible/prepare.yml --check`, then repeat with `-e hookstride_allow_host_changes=true` only on the replacement host. Install Docker/Coolify using reviewed supported installation procedures (not yet automated here).
+1. Prepare a new Ubuntu 24.04 host using the example inventory. Run `ansible-playbook -i <private-inventory> ansible/prepare.yml --check`, then repeat with `-e hookstride_allow_host_changes=true` only on the replacement host. Use the guarded Coolify installer workflow in [replacement-server procedure](portable-recovery.md).
 2. Recreate private networks, PostgreSQL 18, TLS, application and backup roles. Review the PostgreSQL baseline and authentication rules. Do not expose PostgreSQL publicly. Apply roles/grants after restoring as the application owner; verify ownership and effective permissions.
 3. Restore a verified archive to an empty isolated database using the application operator, never an occupied target. Rehearsal requires a running backup resource with access to the original primary and an empty dedicated recovery database named hookstride_recovery. The recovery TLS CA must be available to the operator. The private age identity mount must be readable by UID 10001 and is mounted only for restore.
 4. Rehearse using `bash recovery/rehearse.sh ARCHIVE SHA256 RECOVERY_HOST PRIMARY_HOST` from a private root terminal. This is a rehearsal, not a production cutover. Compare schema and counts to a snapshot manifest if available; verify constraints, indexes, sequences and all encrypted signing secrets using an independently recovered keyring. Record evidence without exposing secrets. Clean up the test database and downloaded rehearsal directory after acceptance.
@@ -23,4 +23,4 @@ Provision a replacement without depending on the old server. Obtain the latest s
 
 Use the reviewed app operator image, the compose definition, a private read-only backup role and a direct certificate-verified URL to the production database. Schedule `python scripts/ops/database_sync.py archive-daily` once daily at midnight UTC. Do not use the legacy `daily` mode or enable a second timer. Keep seven days of verified local archives and configure R2 expiration for postgres/ only (30 days, subject to retention requirements). Configure and test independent failure notifications. No age private identity or signing keyring belongs in the scheduled backup container.
 
-Neon standby synchronization is not implemented here; no automatic failover is enabled.
+The portable Neon sync service is in neon/. See [replacement-server procedure](portable-recovery.md) for offsite restore, sync setup and promotion fencing. No automatic failover is enabled.
