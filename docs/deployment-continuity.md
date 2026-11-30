@@ -62,9 +62,37 @@ Duplicating it can conflict with networking, queues, periodic work and storage.
 
 ## Release blockers
 
-This PR supplies the external acceptance gate, not the proxy integration or an
-automatic cutover. Live Coolify/proxy topology, credentials, deployment logs,
+The stacked candidate adds a loopback-only Nginx controller and real proxy stress
+rehearsal. It is not the live Coolify proxy integration or automatic deployment. Live Coolify/proxy topology, credentials, deployment logs,
 resource headroom, migration compatibility and worker behavior must be verified
 before implementing and activating the route switch. Do not change DNS,
 production domains, secrets, volumes, active containers or provider settings
 from this candidate. CI and independent review are required before merge.
+
+## Isolated proxy implementation
+
+The candidate owns a private directory and its own Nginx process, never the
+system proxy. All three ports bind or connect only to loopback. It serializes
+switches, checks the previous slot, verifies the candidate readiness and
+authenticated profile, atomically replaces its own configuration, checks Nginx
+syntax, gracefully reloads and requires three consecutive verified proxy reads.
+On a failed post-switch gate it restores the previous configuration and verifies
+the old slot. Both application processes remain running. Automatic application
+stop, migration execution, Docker socket access, DNS changes and Coolify API
+calls are intentionally absent. A failed rollback requires manual intervention.
+The controller is not crash-recovery automation or a production deployment
+script; a killed process can leave the config and active route out of sync.
+
+Run `python3 tests/test_api_cutover_runtime.py` on a disposable Linux host
+with Nginx installed and unprivileged ports available. The test starts only
+synthetic local HTTP servers, checks at least 8,000 authenticated reads with
+16 simultaneous clients, 12 graceful switches, a held request across the
+first reload, and a deliberately failed post-switch gate with rollback. Every
+request must return a successful response consistent with the selected slot.
+No live API, credentials or delivery traffic are involved. This does not
+establish real Django capacity or production availability.
+
+Before live integration, inventory the actual Coolify proxy and backend
+network route, establish stable Redis/database/egress dependencies and test
+real synthetic event acceptance and exact reconciliation. No runtime or
+configuration activation is authorized by this PR.
