@@ -16,6 +16,15 @@ done
 [[ $(docker inspect coolify --format '{{.Image}}') == "$(cat "$b/coolify-image-id")" ]]
 [[ $(docker inspect coolify-db --format '{{.Image}}') == "$(cat "$b/database-image-id")" ]]
 [[ -d "$b/ssh-keys" ]]
+[[ ! -e /root/.config/hookstride/recovered-coolify-ssh ]]
+python3 - "$b/app-key" <<'PY'
+import re,sys
+from pathlib import Path
+if not re.fullmatch(r"APP_KEY=base64:[A-Za-z0-9+/=]+",Path(sys.argv[1]).read_text().strip()):
+    raise SystemExit("Invalid saved APP_KEY")
+if len(re.findall(r"^APP_KEY=.*$",Path("/data/coolify/source/.env").read_text(),re.M))!=1:
+    raise SystemExit("Unexpected target env file")
+PY
 # Only the fresh control plane is allowed to exist. No application workloads.
 inventory=$(docker ps -a --format '{{.Names}}')
 while IFS= read -r n; do

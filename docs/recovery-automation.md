@@ -27,3 +27,7 @@ Use secrets/seal.sh PRIVATE_DIRECTORY PUBLIC_AGE_RECIPIENT OUTPUT.age to encrypt
 ## Replacement host
 
 Use Ansible prepare on the new host, then bootstrap/prepare-replacement.sh REVIEWED_INSTALLER SHA256 APP_CHECKOUT COMMIT --new-replacement-host. Restore the version-matched Coolify instance, provision the private PostgreSQL 18 resource with the recorded baseline and new TLS credentials, initialize the roles, and restore a signed archive. Do not start application services until exact revision, restored data, signing secrets, grants, worker isolation and old-primary fencing are verified. External DNS, Coolify resource identities, certificates, Redis and deployment configuration need operator confirmation because the new host differs. No automatic failover or live DNS switch. A synthetic or disposable runtime test is not proof of full replacement-host recovery.
+
+## Validation
+
+CI runs static checks and a synthetic PostgreSQL 18 encrypted custom-dump restore with independently generated throwaway age and Ed25519 keys, tampering tests, secret bundle round trip and sequence verification. No live account, application operator, actual Coolify instance or production data is involved. A full end-to-end recovery of the exact deployed application revision and Coolify instance must still be rehearsed on a disposable server with controlled access.
