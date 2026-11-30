@@ -1,0 +1,15 @@
+*.env
+.env
+.env.*
+!.env.example
+*.agekey
+*.pem
+*.key
+*.dump
+*.dump.age
+*.sql.gz
+inventories/local*
+inventories/production.yml
+secrets/
+__pycache__/
+.ansible/

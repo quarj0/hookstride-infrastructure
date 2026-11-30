@@ -1,0 +1,7 @@
+all:
+  hosts:
+    replacement:
+      ansible_host: REPLACE_WITH_NEW_SERVER_ADDRESS
+      ansible_user: deploy
+  vars:
+    hookstride_allow_host_changes: false

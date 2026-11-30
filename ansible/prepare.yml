@@ -1,0 +1,43 @@
+---
+- name: Prepare a replacement Ubuntu host
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Require supported operating system and explicit approval
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == 'Ubuntu'
+          - ansible_distribution_version == '24.04'
+          - hookstride_allow_host_changes | default(false) | bool or ansible_check_mode
+        fail_msg: Use a fresh Ubuntu 24.04 host and explicitly authorize changes.
+
+    - name: Install base host utilities
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - git
+          - gnupg
+          - python3
+          - rsync
+          - ufw
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create operator backup directory
+      ansible.builtin.file:
+        path: /var/lib/hookstride-backups
+        state: directory
+        owner: '10001'
+        group: '10001'
+        mode: '0700'
+
+    - name: Create private recovery directory
+      ansible.builtin.file:
+        path: /root/.config/hookstride/recovery
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
