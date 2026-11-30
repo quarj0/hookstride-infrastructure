@@ -7,6 +7,7 @@ python3 tests/test_patch.py
 python3 -m py_compile recovery/manifest.py recovery/storage.py
 python3 tests/test_manifest.py
 python3 tests/test_backup_output.py
+python3 tests/test_continuity_probe.py
 grep -Fxq 'hostnossl all all all reject' postgres/pg_hba.conf
 grep -Fxq 'hostnossl replication all all reject' postgres/pg_hba.conf
 grep -Fxq 'fsync = on' postgres/postgresql.conf
