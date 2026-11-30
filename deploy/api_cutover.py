@@ -32,6 +32,11 @@ error_log error.log warn;
 events {{ worker_connections 1024; }}
 http {{
     access_log off;
+    client_body_temp_path client_body;
+    proxy_temp_path proxy_temp;
+    fastcgi_temp_path fastcgi_temp;
+    uwsgi_temp_path uwsgi_temp;
+    scgi_temp_path scgi_temp;
     server {{
         listen 127.0.0.1:{public};
         location / {{
@@ -39,6 +44,7 @@ http {{
             proxy_http_version 1.1;
             proxy_set_header Connection "";
             proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $remote_addr;
             proxy_set_header X-Forwarded-Proto https;
             proxy_hide_header X-Hookstride-Candidate-Slot;
             add_header X-Hookstride-Candidate-Slot {slot} always;
