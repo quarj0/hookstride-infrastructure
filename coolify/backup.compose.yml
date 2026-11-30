@@ -2,7 +2,7 @@
 # Configure exactly one Coolify scheduled task: 0 0 * * * (UTC).
 services:
   database-backup:
-    image: hookstride-database-ops:verified
+    image: ${HOOKSTRIDE_OPERATOR_IMAGE:?Set the reviewed hookstride-ops revision tag}
     pull_policy: never
     command: ["sleep", "infinity"]
     restart: unless-stopped

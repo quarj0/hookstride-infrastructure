@@ -8,7 +8,8 @@ image=$(cat "$dir/image-id")
 exec 9>/run/lock/hookstride-portable-backup.lock
 flock -n 9
 # Prevent simultaneous use with the Coolify backup resource on this host.
-[[ -z $(docker ps -q --filter label=com.docker.compose.service=database-backup) ]] || {
+inventory=$(docker ps -q --filter label=com.docker.compose.service=database-backup) || { echo "Cannot read Docker inventory." >&2; exit 1; }
+[[ -z $inventory ]] || {
   echo 'Coolify backup resource is running; use its scheduler instead.' >&2; exit 1;
 }
 docker run --rm --name hookstride-portable-backup --network coolify \

@@ -11,8 +11,13 @@ umask 077
 [[ ! -e /data/coolify && ! -e /etc/systemd/system/hookstride-neon-sync.service ]] || {
   echo 'Existing infrastructure detected; refusing installation.' >&2; exit 1;
 }
-if command -v docker >/dev/null && [[ -n $(docker ps -aq) ]]; then
-  echo 'Existing Docker containers detected; refusing installation.' >&2; exit 1
+if command -v docker >/dev/null; then
+  inventory=$(docker ps -aq) || {
+    echo 'Cannot read Docker inventory; refusing installation.' >&2; exit 1;
+  }
+  if [[ -n $inventory ]]; then
+    echo 'Existing Docker containers detected; refusing installation.' >&2; exit 1
+  fi
 fi
 tmp=$(mktemp)
 trap 'rm -f -- "$tmp"' EXIT

@@ -13,4 +13,7 @@ grep -Fq 'HOOKSTRIDE_SOURCE_DATABASE_URL:' coolify/backup.compose.yml
 if grep -Eq 'HOOKSTRIDE_NEON_SYNC_URL|HOOKSTRIDE_BACKUP_AGE_IDENTITY_FILE|WEBHOOK_SIGNING_KEYS|docker.sock' coolify/backup.compose.yml; then
   echo 'Backup resource contains forbidden fields' >&2; exit 1
 fi
+grep -Fq 'inventory=$(docker ps -aq) ||' bootstrap/install-coolify.sh
+grep -Fq 'image: ${HOOKSTRIDE_OPERATOR_IMAGE:?' coolify/backup.compose.yml
+grep -Fq 'HOOKSTRIDE_OPERATOR_IMAGE: hookstride-ops:' .github/workflows/check.yml
 echo 'Static infrastructure checks passed.'

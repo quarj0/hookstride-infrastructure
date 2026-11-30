@@ -13,6 +13,7 @@ jobs:
       - run: bash tests/check.sh
       - run: docker compose -f coolify/backup.compose.yml config --quiet
         env:
+          HOOKSTRIDE_OPERATOR_IMAGE: hookstride-ops:0123456789abcdef0123456789abcdef01234567
           HOOKSTRIDE_SOURCE_DATABASE_URL: postgresql://placeholder
           HOOKSTRIDE_BACKUP_AGE_RECIPIENT: placeholder
           HOOKSTRIDE_BACKUP_S3_ENDPOINT: https://example.invalid

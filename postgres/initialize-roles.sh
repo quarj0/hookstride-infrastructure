@@ -6,7 +6,8 @@ set -euo pipefail
 container=$1
 [[ $container =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]
 docker inspect "$container" --format '{{.State.Running}}' | grep -Fxq true
-if [[ -n $(docker port "$container") ]]; then
+ports=$(docker port "$container") || { echo "Cannot inspect database port mappings." >&2; exit 1; }
+if [[ -n $ports ]]; then
   echo 'Database has a published port; refusing initialization.' >&2; exit 1
 fi
 read -rp "Type INITIALIZE $container/hookstride: " confirmation </dev/tty

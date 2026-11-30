@@ -6,7 +6,8 @@ umask 077
 dir=/root/.config/hookstride/backup
 here=$(cd "$(dirname "$0")" && pwd)
 [[ ! -e "$dir" && ! -e /etc/systemd/system/hookstride-portable-backup.service && ! -e /etc/systemd/system/hookstride-portable-backup.timer ]]
-[[ -z $(docker ps -q --filter label=com.docker.compose.service=database-backup) ]]
+inventory=$(docker ps -q --filter label=com.docker.compose.service=database-backup) || { echo "Cannot read Docker inventory." >&2; exit 1; }
+[[ -z $inventory ]]
 docker image inspect "$1" >/dev/null
 install -d -m 700 "$dir"
 install -d -o 10001 -g 10001 -m 700 /var/lib/hookstride-backups

@@ -21,6 +21,6 @@ Provision a replacement without depending on the old server. Obtain the latest s
 
 ## Backup resource
 
-Use the reviewed app operator image, the compose definition, a private read-only backup role and a direct certificate-verified URL to the production database. Schedule `python scripts/ops/database_sync.py archive-daily` once daily at midnight UTC. Do not use the legacy `daily` mode or enable a second timer. Keep seven days of verified local archives and configure R2 expiration for postgres/ only (30 days, subject to retention requirements). Configure and test independent failure notifications. No age private identity or signing keyring belongs in the scheduled backup container.
+Set HOOKSTRIDE_OPERATOR_IMAGE to the locally built hookstride-ops:<reviewed-commit> tag and verify it matches the recorded image ID. Use the compose definition, a private read-only backup role and a direct certificate-verified URL to the production database. Schedule `python scripts/ops/database_sync.py archive-daily` once daily at midnight UTC. Do not use the legacy `daily` mode or enable a second timer. Keep seven days of verified local archives and configure R2 expiration for postgres/ only (30 days, subject to retention requirements). Configure and test independent failure notifications. No age private identity or signing keyring belongs in the scheduled backup container.
 
 The portable Neon sync service is in neon/. See [replacement-server procedure](portable-recovery.md) for offsite restore, sync setup and promotion fencing. No automatic failover is enabled.
