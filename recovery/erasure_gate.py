@@ -15,7 +15,7 @@ REQUIRED = {
     "HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_KEY",
     "HOOKSTRIDE_ACCOUNT_ERASURE_GO_DATABASE_URL",
     "HOOKSTRIDE_ACCOUNT_ERASURE_FINANCIAL_RETENTION_DAYS",
-    "HOOKSTRIDE_ERASURE_JOURNAL_ID",
+    "HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_ID",
 }
 OPTIONAL = {"WEBHOOK_SIGNING_KEYS", "WEBHOOK_SIGNING_ACTIVE_KEY_ID",
             "WEBHOOK_INGRESS_ENCRYPTION_KEY"}
@@ -40,7 +40,7 @@ def endpoint(value):
             or query.get("sslmode") != "verify-full"
             or query.get("sslrootcert") != "/run/hookstride-db/ca.crt"):
         raise ValueError("Direct certificate-verified database URL required")
-    return f"{url.hostname}/{url.path[1:]}"
+    return f"{url.hostname}:{url.port or 5432}/{url.path[1:]}"
 
 
 def validate(values):
@@ -57,9 +57,9 @@ def validate(values):
         raise ValueError("HTTPS frontend origin required")
     if int(values["HOOKSTRIDE_ACCOUNT_ERASURE_FINANCIAL_RETENTION_DAYS"]) <= 0:
         raise ValueError("Approved retention required")
-    UUID(values["HOOKSTRIDE_ERASURE_JOURNAL_ID"])
+    UUID(values["HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_ID"])
     targets = tuple(endpoint(values[k]) for k in DB_KEYS)
-    if len(set(targets)) != 3 or targets[2].split("/")[0] in {t.split("/")[0] for t in targets[:2]}:
+    if len(set(targets)) != 3 or targets[2].split(":")[0] in {t.split(":")[0] for t in targets[:2]}:
         raise ValueError("Journal must be on an independent database host")
     return targets
 
@@ -79,7 +79,7 @@ def read_env(path):
     return values
 
 
-def reapply(expected):
+def reapply(expected, journal_id):
     # Imports remain local so configuration tests require no database drivers.
     import django
     import psycopg
@@ -87,6 +87,8 @@ def reapply(expected):
     from django.db import connection
 
     values = {k: os.environ[k] for k in REQUIRED | OPTIONAL if k in os.environ}
+    if UUID(values["HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_ID"]) != UUID(journal_id):
+        raise ValueError("Journal identity does not match the independently recorded UUID")
     if validate(values) != tuple(expected):
         raise ValueError("Recovery endpoint does not match the independently recorded target")
     django.setup()
@@ -116,7 +118,7 @@ def reapply(expected):
                 or journal_addr in {django_addr, go_addr}):
             raise ValueError("Journal endpoint is not independent")
         identities = journal.execute("SELECT id FROM hookstride_erasure_journal_identity").fetchall()
-        if identities != [(UUID(values["HOOKSTRIDE_ERASURE_JOURNAL_ID"]),)]:
+        if identities != [(UUID(values["HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_ID"]),)]:
             raise ValueError("Journal identity mismatch")
         journal.execute("SELECT user_id FROM hookstride_account_erasures LIMIT 1").fetchall()
     # An outdated schema must not silently omit records. Migrate fenced stores separately.
@@ -128,8 +130,8 @@ def main():
     try:
         if len(sys.argv) == 3 and sys.argv[1] == "validate-env":
             read_env(sys.argv[2])
-        elif len(sys.argv) == 5 and sys.argv[1] == "reapply":
-            reapply(sys.argv[2:])
+        elif len(sys.argv) == 6 and sys.argv[1] == "reapply":
+            reapply(sys.argv[2:5], sys.argv[5])
         else:
             raise ValueError("Invalid arguments")
     except Exception:

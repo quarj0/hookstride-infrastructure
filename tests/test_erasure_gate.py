@@ -19,7 +19,7 @@ def fixture():
         "HOOKSTRIDE_ACCOUNT_ERASURE_GO_DATABASE_URL": dsn("go.example.test", "go_recovery"),
         "HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_DSN": dsn("ledger.example.test", "ledger"),
         "HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_KEY": "k" * 64,
-        "HOOKSTRIDE_ERASURE_JOURNAL_ID": str(uuid4()),
+        "HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_ID": str(uuid4()),
         "HOOKSTRIDE_ACCOUNT_ERASURE_FINANCIAL_RETENTION_DAYS": "365",
         "HOOKSTRIDE_FRONTEND_ORIGIN": "https://example.test",
         "DJANGO_SECRET_KEY": "s" * 64,
@@ -30,9 +30,13 @@ def fixture():
 class GateTests(unittest.TestCase):
     def test_good_configuration(self):
         self.assertEqual(gate.validate(fixture()), (
-            "django.example.test/hookstride_recovery",
-            "go.example.test/go_recovery", "ledger.example.test/ledger",
+            "django.example.test:5432/hookstride_recovery",
+            "go.example.test:5432/go_recovery", "ledger.example.test:5432/ledger",
         ))
+
+    def test_explicit_port_is_part_of_pinned_endpoint(self):
+        value = fixture()["DATABASE_URL"].replace("django.example.test/", "django.example.test:5433/")
+        self.assertEqual(gate.endpoint(value), "django.example.test:5433/hookstride_recovery")
 
     def test_same_host_journal_and_missing_tls_are_rejected(self):
         for replacement in (
@@ -59,7 +63,7 @@ class GateTests(unittest.TestCase):
 
     def test_bad_identity_retention_and_unrelated_secrets_rejected(self):
         for field, value in (
-            ("HOOKSTRIDE_ERASURE_JOURNAL_ID", "wrong"),
+            ("HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_ID", "wrong"),
             ("HOOKSTRIDE_ACCOUNT_ERASURE_FINANCIAL_RETENTION_DAYS", "0"),
             ("RESEND_API_KEY", "synthetic"),
         ):

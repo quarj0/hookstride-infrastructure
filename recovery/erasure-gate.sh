@@ -3,8 +3,8 @@
 set +x
 set -euo pipefail
 umask 077
-[[ $(id -u) == 0 && $# == 8 && $8 == --all-writers-fenced ]] || {
-  echo 'Usage: erasure-gate.sh IMAGE_ID NETWORK PRIVATE_ENV CA_FILE DJANGO_HOST/DB GO_HOST/DB JOURNAL_HOST/DB --all-writers-fenced' >&2
+[[ $(id -u) == 0 && $# == 9 && $9 == --all-writers-fenced ]] || {
+  echo 'Usage: erasure-gate.sh IMAGE_ID NETWORK PRIVATE_ENV CA_FILE DJANGO_HOST:PORT/DB GO_HOST:PORT/DB JOURNAL_HOST:PORT/DB JOURNAL_UUID --all-writers-fenced' >&2
   exit 2
 }
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -27,5 +27,5 @@ docker run --rm --network "$network" --user 10001:10001 --read-only --cap-drop A
   -e DJANGO_SETTINGS_MODULE=config.settings -e PYTHONPATH=/app -e HOOKSTRIDE_ACCOUNT_ERASURE_ENABLED=1 \
   -v "$ca:/run/hookstride-db/ca.crt:ro" \
   -v "$here/recovery/erasure_gate.py:/app/erasure_gate.py:ro" \
-  "$image" python -B /app/erasure_gate.py reapply "$5" "$6" "$7"
+  "$image" python -B /app/erasure_gate.py reapply "$5" "$6" "$7" "$8"
 echo 'Offline erasure gate passed for the specified stores. Keep writers fenced until remaining recovery checks and explicit promotion approval.'
