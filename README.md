@@ -9,3 +9,5 @@ The repository includes opt-in Ubuntu preparation, reviewed-installer bootstrap,
 Run `bash tests/check.sh` locally. The GitHub check also validates Compose. Signed archives, isolated weekly recovery, encrypted secret bundles and Coolify control-plane backup/restore tooling are included. Clean-host runtime acceptance and operator activation remain open. Do not install over a working host. Keep all real credentials, inventories, private keys, backups and actual provider settings outside Git.
 
 No automatic failover: the daily Neon snapshot is not continuous replication. Promotion requires explicit fencing and reconciliation.
+
+Before commissioning self-service deletion, follow [account erasure recovery gate](docs/account-erasure.md). No restored or promoted store may serve customer traffic until the independent journal has been reapplied offline.

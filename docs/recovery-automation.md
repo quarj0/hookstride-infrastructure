@@ -31,3 +31,7 @@ Use Ansible prepare on the new host, then bootstrap/prepare-replacement.sh REVIE
 ## Validation
 
 CI runs static checks and a synthetic PostgreSQL 18 encrypted custom-dump restore with independently generated throwaway age and Ed25519 keys, tampering tests, secret bundle round trip and sequence verification. No live account, application operator, actual Coolify instance or production data is involved. A full end-to-end recovery of the exact deployed application revision and Coolify instance must still be rehearsed on a disposable server with controlled access.
+
+## Account erasure
+
+Before enabling customer deletion, provision the independent journal and rehearse the [offline erasure recovery gate](account-erasure.md). Weekly recovery is intentionally network-isolated and must not contact the live journal; its success is archive-integrity evidence only, not permission to promote restored data. A separate fenced recovery drill with a disposable journal and both restored stores is required.

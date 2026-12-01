@@ -58,4 +58,4 @@ docker run "${common[@]}" "${ca[@]}" \
   -v "$keydir/identity.agekey:/run/keys/identity.agekey:ro" -v "$work:/archives:ro" \
   -e HOOKSTRIDE_TARGET_DATABASE_URL -e HOOKSTRIDE_BACKUP_AGE_IDENTITY_FILE=/run/keys/identity.agekey \
   "$image" python scripts/ops/database_archive.py restore "/archives/$archive"
-echo 'Restore completed. Do not start writers until verification, grants and fencing are complete.'
+echo 'Restore completed; target is not approved for service. Before starting writers, verify grants and fencing and complete the account erasure recovery gate in docs/account-erasure.md if erasure has ever been enabled.'
