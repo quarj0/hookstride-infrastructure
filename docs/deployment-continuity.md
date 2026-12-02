@@ -96,3 +96,15 @@ Before live integration, inventory the actual Coolify proxy and backend
 network route, establish stable Redis/database/egress dependencies and test
 real synthetic event acceptance and exact reconciliation. No runtime or
 configuration activation is authorized by this PR.
+
+### Explicit unhealthy-slot recovery
+
+If the active slot becomes unhealthy after acceptance, an operator may run
+`switch --emergency --slot <retained-healthy-slot>` with the same directory,
+ports, host and synthetic token. This bypasses only the current-slot health
+precondition; the destination must pass direct readiness and authenticated
+checks, and the reloaded route must pass the same post-switch checks. A failed
+switch or rollback requires operator investigation. Never retire either slot
+while recovery is unresolved. The isolated runtime test also observes the
+candidate route before injecting a rollback failure and verifies recovery from
+a deliberately unhealthy active slot, including refusal of an unhealthy target.
