@@ -5,7 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 store=/var/lib/hookstride-operator-images
 tag=hookstride-database-ops:verified
-[[ ! -e $store ]] && ! docker image inspect "$tag" >/dev/null 2>&1
+if [[ -e $store ]] || docker image inspect "$tag" >/dev/null 2>&1; then
+  echo "Refusing existing operator image or archive store." >&2; exit 1
+fi
 tmp=$(mktemp -d)
 image=
 other=
@@ -24,7 +26,7 @@ bash bootstrap/operator-image.sh archive "$image" "$tag"
 bash bootstrap/operator-image.sh archive "$image" "$tag"
 docker image rm "$tag"
 if docker image inspect "$image" >/dev/null 2>&1; then docker image rm "$image"; fi
-! docker image inspect "$image" >/dev/null 2>&1
+if docker image inspect "$image" >/dev/null 2>&1; then exit 1; fi
 bash bootstrap/operator-image.sh ensure "$image" "$tag"
 [[ $(docker image inspect --format '{{.Id}}' "$tag") == "$image" ]]
 docker image rm "$tag"
@@ -37,5 +39,5 @@ if bash bootstrap/operator-image.sh ensure "$image" "$tag"; then echo 'Unexpecte
 docker image rm "$tag"
 printf corrupt >> "$store/${image#sha256:}/image.tar"
 if bash bootstrap/operator-image.sh ensure "$image" "$tag"; then echo 'Unexpectedly accepted corrupt archive'; exit 1; fi
-! docker image inspect "$tag" >/dev/null 2>&1
+if docker image inspect "$tag" >/dev/null 2>&1; then exit 1; fi
 echo 'Operator image removal, exact-ID restoration, conflict and corruption checks passed.'

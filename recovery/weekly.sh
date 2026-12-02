@@ -20,6 +20,9 @@ inventory=$(docker ps -aq)
 image=$(cat "$dir/image-id")
 pg=$(cat "$dir/postgres-image")
 [[ $image =~ ^sha256:[a-f0-9]{64}$ && $pg =~ ^postgres@sha256:[a-f0-9]{64}$ ]]
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  /bin/bash /opt/hookstride-infrastructure/bootstrap/operator-image.sh ensure "$image"
+fi
 docker image inspect "$image" "$pg" >/dev/null
 work=$(mktemp -d /dev/shm/hookstride-weekly.XXXXXX)
 download=$(mktemp -d /var/tmp/hookstride-archive.XXXXXX)

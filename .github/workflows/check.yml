@@ -28,3 +28,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: sudo apt-get update && sudo apt-get install -y age
       - run: bash tests/runtime-recovery.sh
+  operator-image-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: sudo --preserve-env=GITHUB_ACTIONS bash tests/runtime-operator-image.sh
