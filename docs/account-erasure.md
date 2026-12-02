@@ -11,11 +11,9 @@ Account deletion stays off in all live environments until the reviewed backend a
 5. Rehearse a disposable account: real email link in the originating browser, wrong browser rejection, simultaneous confirmations, revoked session/API keys, worker freeze/drain/purge, billing facts retained with expiry, shared workspace isolation, Go grants settled, and journal outage/retry. Verify Celery beat schedules the task, alert on failed/pending jobs and prove worker retry. Retire deployment-managed Go source secrets separately. Confirm provider-side retention and privacy copy.
 6. Rehearse restoration of pre-deletion Django AND Go snapshots against a disposable independent journal; ensure deleted records do not return, repeated application is safe, unrelated tenants survive, and journal unavailability, wrong identity, unsettled financial facts or an incorrect Go authority fail closed. Only then approve staging activation, then production separately. Do not use live customer data or a live journal in synthetic CI.
 
-
-
 ### Journal grants (run only against the dedicated environment journal)
 
-In the direct journal owner's private `psql` session, create the two distinct login roles using SQL, not an admin-role provisioning shortcut. Set unique passwords interactively with `\\password hookstride_erasure_runtime` and `\\password hookstride_erasure_recovery`; never include real passwords in a command, repository or transcript. If the roles already exist, inspect their ownership and inherited grants instead of blindly recreating them.
+In the direct journal owner's private `psql` session, create the two distinct login roles using SQL, not an admin-role provisioning shortcut. Set unique passwords interactively with `\password hookstride_erasure_runtime` and `\password hookstride_erasure_recovery`; never include real passwords in a command, repository or transcript. If the roles already exist, inspect their ownership and inherited grants instead of blindly recreating them.
 
 ```sql
 CREATE ROLE hookstride_erasure_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
