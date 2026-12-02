@@ -80,8 +80,18 @@ On a failed post-switch gate it restores the previous configuration and verifies
 the old slot. Both application processes remain running. Automatic application
 stop, migration execution, Docker socket access, DNS changes and Coolify API
 calls are intentionally absent. A failed rollback requires manual intervention.
-The controller is not crash-recovery automation or a production deployment
-script; a killed process can leave the config and active route out of sync.
+The controller is not a production deployment script. It durably records the
+previous slot before changing its isolated configuration. An interrupted
+switch blocks subsequent switches and stops until the operator runs `recover`
+with the same private directory, host, ports and synthetic probe token. Recovery
+conservatively restores the previous slot, verifies readiness and authenticated
+proxy responses, and only then removes the pending record. If the previous slot
+is unhealthy or the journal is invalid, the operator must investigate; the
+journal remains intact. Both slots must be retained until recovery completes.
+This does not recover a dead Nginx master or handle incompatible migrations.
+The deterministic interruption tests simulate process death before and after
+reload, failed recovery and invalid journals; they do not replace a real
+kill/restart rehearsal on disposable staging infrastructure.
 
 Run `python3 tests/test_api_cutover_runtime.py` on a disposable Linux host
 with Nginx installed and unprivileged ports available. The test starts only
