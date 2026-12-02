@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from unittest.mock import patch
 
@@ -37,7 +38,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.path == "/control/v1/me/":
             if self.headers.get("Authorization") != "Bearer " + TOKEN:
                 code = 401
-        elif self.path != "/ready/":
+        elif self.path == "/ready/":
+            if self.server.unhealthy.is_set():
+                code = 503
+        else:
             code = 404
         payload = json.dumps({"email": "synthetic@example.invalid", "slot": self.server.slot}).encode()
         self.send_response(code)
@@ -59,6 +63,7 @@ class Tests(unittest.TestCase):
                     server.slot = slot
                     server.entered = threading.Event()
                     server.release = threading.Event()
+                    server.unhealthy = threading.Event()
                     servers.append(server)
                     threading.Thread(target=server.serve_forever, daemon=True).start()
             ports = (public, *(server.server_port for server in servers))
@@ -104,6 +109,8 @@ class Tests(unittest.TestCase):
                         def fail_candidate(port, expected=None):
                             nonlocal failed
                             if port == public and expected == "green" and not failed:
+                                real_wait(port, expected)
+                                self.assertEqual(request("/control/v1/me/"), "green")
                                 failed = True
                                 raise module.CutoverError("synthetic post-switch failure")
                             return real_wait(port, expected)
@@ -120,6 +127,21 @@ class Tests(unittest.TestCase):
                     total = sum(f.result(timeout=90) for f in readers)
                     self.assertGreaterEqual(total, 8000)
                     print(f"Verified {total} successful concurrent profile reads across 12 cutovers and rollback")
+                # Recovery from a genuinely unhealthy active upstream must not
+                # require that upstream to pass readiness again.
+                controller.switch("green")
+                servers[1].unhealthy.set()
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    request("/ready/")
+                self.assertEqual(error.exception.code, 503)
+                controller.switch("blue", emergency=True)
+                self.assertEqual(request("/ready/"), "blue")
+                self.assertEqual(request("/control/v1/me/"), "blue")
+                # Emergency mode still refuses an unhealthy destination.
+                with self.assertRaises(module.CutoverError):
+                    controller.switch("green", emergency=True)
+                self.assertEqual(request("/ready/"), "blue")
+                servers[1].unhealthy.clear()
             finally:
                 if (Path(directory) / "nginx.pid").exists():
                     controller.stop()
