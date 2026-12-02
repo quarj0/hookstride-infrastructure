@@ -146,13 +146,17 @@ class Controller:
             self.command()
             self.wait(self.ports[0], slot)
 
-    def switch(self, target):
+    def switch(self, target, *, emergency=False):
         with self.locked():
             previous = self.path.read_text()
             old = active(previous, self.ports)
-            self.wait(self.ports[0], old)
             if old == target:
+                self.wait(self.ports[0], old)
                 return
+            # Explicit recovery may bypass an unhealthy current slot, never
+            # destination readiness or post-switch authenticated verification.
+            if not emergency:
+                self.wait(self.ports[0], old)
             self.wait(self.ports[1 if target == "blue" else 2])
             try:
                 write_atomic(self.path, config(target, self.ports))
@@ -183,13 +187,18 @@ def main():
     parser.add_argument("--ports", type=int, nargs=3, required=True, metavar=("PROXY", "BLUE", "GREEN"))
     parser.add_argument("--host", required=True)
     parser.add_argument("--slot", choices=("blue", "green"), default="blue")
+    parser.add_argument("--emergency", action="store_true", help="Allow switch away from an unhealthy active slot")
     args = parser.parse_args()
+    if args.emergency and args.action != "switch":
+        parser.error("--emergency is only valid with switch")
     try:
         controller = Controller(args.directory, args.ports, args.host, os.environ.get("HOOKSTRIDE_PROBE_TOKEN"))
         if args.action == "stop":
             controller.stop()
+        elif args.action == "switch":
+            controller.switch(args.slot, emergency=args.emergency)
         else:
-            getattr(controller, args.action)(args.slot)
+            controller.init(args.slot)
     except (CutoverError, OSError, ValueError, subprocess.SubprocessError):
         parser.exit(1, "Candidate operation failed; inspect private state and proxy logs before retrying.\n")
 
