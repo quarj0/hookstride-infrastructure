@@ -7,9 +7,40 @@ Account deletion stays off in all live environments until the reviewed backend a
 1. Provision a dedicated PostgreSQL journal on a separately managed host from Django and Go. Use direct TLS verify-full URLs, restricted network access, distinct credentials, encryption and independent backups. Never overwrite the journal from a Django/Go snapshot. Keep journal entries for at least as long as any snapshot that could resurrect data. Use separate journal, HMAC key and credentials per environment.
 2. Generate the dedicated HMAC key securely (at least 32 random bytes); retain it independently with the recovery material. Never rotate or regenerate it without a reviewed migration of historical identity digests. Approve the financial retention period before enabling deletion.
 3. With public access disabled, configure the six HOOKSTRIDE_ACCOUNT_ERASURE_* variables in the isolated operator (enabled=1 only there), a trusted HTTPS frontend origin and the authoritative Go database URL. Apply current migrations. Provision the journal identity first as described in the next step, then initialize the journal with python manage.py process_account_erasure --init-journal using its provisioning role. Do not initialize a new journal during recovery.
-4. As journal owner, provision an independently recorded random UUID identity once: CREATE TABLE hookstride_erasure_journal_identity (id uuid PRIMARY KEY CHECK (id IS NOT NULL)); insert the single generated UUID using a parameterized command. Revoke mutation of the identity from the runtime and recovery roles. Grant the runtime role only SELECT/INSERT/UPDATE on hookstride_account_erasures; grant the recovery journal role SELECT on both tables, no writes. Set HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_ID to the UUID in the runtime and isolated operator environments. Keep the recorded journal UUID and HMAC key separately from backup archives. Confirm the identity exists and matches before activation.
+4. As journal owner, provision an independently recorded random UUID identity once: CREATE TABLE hookstride_erasure_journal_identity (id uuid PRIMARY KEY CHECK (id IS NOT NULL)); insert the single generated UUID using a parameterized command. Both runtime and recovery must SELECT the identity (the application verifies it before every journal write or replay). Neither role may mutate it. Grant the runtime role SELECT/INSERT/UPDATE on hookstride_account_erasures and SELECT on hookstride_erasure_journal_identity; grant the recovery role SELECT on both tables, no writes. Neither role may own the database, schema or tables, inherit the provisioning role, or have CREATE privileges in the journal schema. Use the following restricted grants after the owner has initialized both tables. Set HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_ID to the UUID in the runtime and isolated operator environments. Keep the recorded journal UUID and HMAC key separately from backup archives. Confirm the identity exists and matches before activation.
 5. Rehearse a disposable account: real email link in the originating browser, wrong browser rejection, simultaneous confirmations, revoked session/API keys, worker freeze/drain/purge, billing facts retained with expiry, shared workspace isolation, Go grants settled, and journal outage/retry. Verify Celery beat schedules the task, alert on failed/pending jobs and prove worker retry. Retire deployment-managed Go source secrets separately. Confirm provider-side retention and privacy copy.
 6. Rehearse restoration of pre-deletion Django AND Go snapshots against a disposable independent journal; ensure deleted records do not return, repeated application is safe, unrelated tenants survive, and journal unavailability, wrong identity, unsettled financial facts or an incorrect Go authority fail closed. Only then approve staging activation, then production separately. Do not use live customer data or a live journal in synthetic CI.
+
+
+
+### Journal grants (run only against the dedicated environment journal)
+
+In the direct journal owner's private `psql` session, create the two distinct login roles using SQL, not an admin-role provisioning shortcut. Set unique passwords interactively with `\\password hookstride_erasure_runtime` and `\\password hookstride_erasure_recovery`; never include real passwords in a command, repository or transcript. If the roles already exist, inspect their ownership and inherited grants instead of blindly recreating them.
+
+```sql
+CREATE ROLE hookstride_erasure_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
+CREATE ROLE hookstride_erasure_recovery LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
+```
+
+As the journal table owner, revoke default public table access and creation in the dedicated journal schema, then apply only the required grants:
+
+```sql
+BEGIN;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC, hookstride_erasure_runtime, hookstride_erasure_recovery;
+GRANT USAGE ON SCHEMA public TO hookstride_erasure_runtime, hookstride_erasure_recovery;
+REVOKE ALL ON TABLE public.hookstride_erasure_journal_identity, public.hookstride_account_erasures
+  FROM PUBLIC, hookstride_erasure_runtime, hookstride_erasure_recovery;
+GRANT SELECT ON TABLE public.hookstride_erasure_journal_identity
+  TO hookstride_erasure_runtime, hookstride_erasure_recovery;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.hookstride_account_erasures
+  TO hookstride_erasure_runtime;
+GRANT SELECT ON TABLE public.hookstride_account_erasures TO hookstride_erasure_recovery;
+COMMIT;
+```
+
+Check effective privileges with `has_table_privilege`, `has_schema_privilege`, ownership and role memberships; direct table grants alone do not prove isolation. Test each login against its direct TLS endpoint. The runtime must read the identity and upsert journal entries but must not delete or truncate entries, write the identity, or create objects. The recovery role must read both tables but must not write either. Do not perform destructive permission probes on live journal entries. Configure the runtime DSN in staging and retain the separate recovery DSN in the private operator vault. Keep the owner credentials out of both deployments. Do not run `--init-journal` with the restricted runtime or recovery role.
+
+Generate the dedicated journal HMAC key locally in a private environment (for example, `openssl rand -hex 32`), transfer it directly into secret storage without sharing the output, and preserve an independently encrypted recovery copy. Use a different key and roles/credentials for production.
 
 ## Mandatory gate before promotion or backup restore release
 
