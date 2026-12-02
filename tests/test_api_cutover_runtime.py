@@ -207,6 +207,7 @@ controller.switch("green")
                         server.slot = slot
                         server.entered = threading.Event()
                         server.release = threading.Event()
+                        server.unhealthy = threading.Event()
                         servers.append(server)
                         threading.Thread(target=server.serve_forever, daemon=True).start()
                 ports = (public, *(server.server_port for server in servers))
