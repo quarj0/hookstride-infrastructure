@@ -59,7 +59,8 @@ def validate(values):
         raise ValueError("Approved retention required")
     UUID(values["HOOKSTRIDE_ACCOUNT_ERASURE_JOURNAL_ID"])
     targets = tuple(endpoint(values[k]) for k in DB_KEYS)
-    if len(set(targets)) != 3 or targets[2].split(":")[0] in {t.split(":")[0] for t in targets[:2]}:
+    # Django and Go may share the application database; the journal may not.
+    if targets[2].split(":")[0] in {t.split(":")[0] for t in targets[:2]}:
         raise ValueError("Journal must be on an independent database host")
     return targets
 

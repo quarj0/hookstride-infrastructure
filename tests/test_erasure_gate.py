@@ -34,6 +34,21 @@ class GateTests(unittest.TestCase):
             "go.example.test:5432/go_recovery", "ledger.example.test:5432/ledger",
         ))
 
+    def test_shared_application_database_with_distinct_roles(self):
+        values = fixture()
+        values[gate.DB_KEYS[1]] = values[gate.DB_KEYS[0]].replace(
+            "://user:", "://go_role:"
+        )
+        django, go, journal = gate.validate(values)
+        self.assertEqual(django, go)
+        self.assertNotEqual(django, journal)
+        for dsn in (values[gate.DB_KEYS[0]], values[gate.DB_KEYS[0]].replace(
+            "/hookstride_recovery?", "/other_ledger?"
+        )):
+            values[gate.DB_KEYS[2]] = dsn
+            with self.assertRaises(ValueError):
+                gate.validate(values)
+
     def test_explicit_port_is_part_of_pinned_endpoint(self):
         value = fixture()["DATABASE_URL"].replace("django.example.test/", "django.example.test:5433/")
         self.assertEqual(gate.endpoint(value), "django.example.test:5433/hookstride_recovery")
