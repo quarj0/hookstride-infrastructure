@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import socket
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -149,6 +151,118 @@ class Tests(unittest.TestCase):
                     while (Path(directory) / "nginx.pid").exists() and time.monotonic() < deadline:
                         time.sleep(0.1)
                 for server in servers:
+                    server.shutdown()
+                    server.server_close()
+
+
+    def test_real_process_kill_before_and_after_reload(self):
+        # Real SIGKILL against a child controller, never the Nginx master.
+        # The child blocks at a known phase; no timing-based crash guesses.
+        child_code = r"""
+import importlib.util
+import pathlib
+import signal
+import sys
+spec = importlib.util.spec_from_file_location("cutover", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+directory = pathlib.Path(sys.argv[2])
+ports = tuple(map(int, sys.argv[3:6]))
+phase = sys.argv[6]
+controller = module.Controller(directory, ports, "synthetic.example.invalid", "local-synthetic-token")
+real_command = controller.command
+real_wait = controller.wait
+
+def interrupted():
+    (directory / "child-at-crash-point").touch()
+    while True:
+        signal.pause()
+
+def command(*args):
+    if phase == "before-reload" and args == ("-t",):
+        interrupted()
+    return real_command(*args)
+
+def wait(port, expected=None):
+    result = real_wait(port, expected)
+    if phase == "after-reload" and port == ports[0] and expected == "green":
+        interrupted()
+    return result
+
+controller.command = command
+controller.wait = wait
+controller.switch("green")
+"""
+        with tempfile.TemporaryDirectory(prefix="hookstride-kill-") as directory:
+            root = Path(directory)
+            servers = []
+            child = None
+            controller = None
+            try:
+                with socket.socket() as reservation:
+                    reservation.bind(("127.0.0.1", 0))
+                    public = reservation.getsockname()[1]
+                    for slot in ("blue", "green"):
+                        server = Server(("127.0.0.1", 0), Handler)
+                        server.slot = slot
+                        server.entered = threading.Event()
+                        server.release = threading.Event()
+                        server.unhealthy = threading.Event()
+                        servers.append(server)
+                        threading.Thread(target=server.serve_forever, daemon=True).start()
+                ports = (public, *(server.server_port for server in servers))
+                controller = module.Controller(directory, ports, "synthetic.example.invalid", TOKEN)
+                controller.init("blue")
+                marker = root / "child-at-crash-point"
+                for phase in ("before-reload", "after-reload"):
+                    with self.subTest(phase=phase):
+                        marker.unlink(missing_ok=True)
+                        child = subprocess.Popen(
+                            [sys.executable, "-c", child_code, str(Path(module.__file__).resolve()),
+                             directory, *map(str, ports), phase],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        )
+                        deadline = time.monotonic() + 30
+                        while not marker.exists() and child.poll() is None and time.monotonic() < deadline:
+                            time.sleep(0.05)
+                        self.assertTrue(marker.exists(), "Child did not reach the deterministic crash point")
+                        self.assertIsNone(child.poll())
+                        child.kill()
+                        self.assertEqual(child.wait(timeout=10), -9)
+                        child = None
+                        self.assertTrue(controller.journal.is_file())
+                        self.assertEqual(module.active(controller.path.read_text(), ports), "green")
+                        expected = "blue" if phase == "before-reload" else "green"
+                        controller.wait(public, expected)
+                        with self.assertRaisesRegex(module.CutoverError, "Unfinished cutover"):
+                            controller.switch("green")
+                        with self.assertRaisesRegex(module.CutoverError, "Unfinished cutover"):
+                            controller.stop()
+                        # A new controller instance must recover without any child state.
+                        recovered = module.Controller(directory, ports, "synthetic.example.invalid", TOKEN)
+                        recovered.recover()
+                        recovered.wait(public, "blue")
+                        self.assertFalse(recovered.journal.exists())
+                        self.assertEqual(module.active(recovered.path.read_text(), ports), "blue")
+                        recovered.recover()
+                        print(f"Verified actual SIGKILL {phase}, durable fencing and rollback")
+                controller.switch("green")
+                controller.wait(public, "green")
+            finally:
+                if child is not None:
+                    if child.poll() is None:
+                        child.kill()
+                    child.wait(timeout=10)
+                if controller is not None and (root / "nginx.pid").exists():
+                    # Test-only cleanup: quit this private proxy even on an assertion failure.
+                    try:
+                        controller.command("-s", "quit")
+                    finally:
+                        deadline = time.monotonic() + 10
+                        while (root / "nginx.pid").exists() and time.monotonic() < deadline:
+                            time.sleep(0.1)
+                for server in servers:
+                    server.release.set()
                     server.shutdown()
                     server.server_close()
 
