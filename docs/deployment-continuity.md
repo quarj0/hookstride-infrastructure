@@ -89,9 +89,12 @@ proxy responses, and only then removes the pending record. If the previous slot
 is unhealthy or the journal is invalid, the operator must investigate; the
 journal remains intact. Both slots must be retained until recovery completes.
 This does not recover a dead Nginx master or handle incompatible migrations.
-The deterministic interruption tests simulate process death before and after
-reload, failed recovery and invalid journals; they do not replace a real
-kill/restart rehearsal on disposable staging infrastructure.
+Deterministic interruption tests cover invalid journals and failed recovery.
+The isolated runtime suite additionally kills a real controller subprocess
+with SIGKILL before reload and after verified reload, then checks the persisted
+journal, blocked operations and recovery from a fresh controller instance.
+These synthetic proxy tests do not replace a rehearsal on the real staging
+Coolify topology.
 
 Run `python3 tests/test_api_cutover_runtime.py` on a disposable Linux host
 with Nginx installed and unprivileged ports available. The test starts only
