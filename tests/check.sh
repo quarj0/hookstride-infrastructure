@@ -19,4 +19,9 @@ fi
 grep -Fq 'inventory=$(docker ps -aq) ||' bootstrap/install-coolify.sh
 grep -Fq 'image: ${HOOKSTRIDE_OPERATOR_IMAGE:?' coolify/backup.compose.yml
 grep -Fq 'HOOKSTRIDE_OPERATOR_IMAGE: hookstride-ops:' .github/workflows/check.yml
+grep -Fq 'docker image save "$image"' bootstrap/operator-image.sh
+grep -Fq 'sha256sum --strict --check SHA256SUMS' bootstrap/operator-image.sh
+grep -Fq 'operator-image.sh ensure "$image"' backup/run.sh
+grep -Fq 'operator-image.sh ensure "$image"' neon/run-sync.sh
+grep -Fq 'operator-image.sh ensure "$image"' recovery/weekly.sh
 echo 'Static infrastructure checks passed.'
