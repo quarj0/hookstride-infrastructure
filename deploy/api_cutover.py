@@ -92,6 +92,7 @@ class Controller:
             raise CutoverError("Trusted Host and synthetic session token required")
         self.host, self.token, self.nginx = host, token, nginx
         self.path = self.directory / "nginx.conf"
+        self.journal = self.directory / "cutover.pending.json"
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
 
     @contextlib.contextmanager
@@ -136,8 +137,52 @@ class Controller:
             time.sleep(0.2)
         raise CutoverError("Candidate probe did not stabilize")
 
+    def require_clean(self):
+        if self.journal.exists():
+            raise CutoverError("Unfinished cutover; run recover before continuing")
+
+    def record(self, old, target):
+        self.require_clean()
+        write_atomic(self.journal, json.dumps({
+            "version": 1, "ports": list(self.ports), "old": old, "target": target
+        }, sort_keys=True) + "\n")
+
+    def clear(self):
+        self.journal.unlink()
+        fd = os.open(self.directory, os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def restore(self, old):
+        self.wait(self.ports[1 if old == "blue" else 2])
+        write_atomic(self.path, config(old, self.ports))
+        self.command("-t")
+        self.command("-s", "reload")
+        self.wait(self.ports[0], old)
+
+    def recover(self):
+        with self.locked():
+            if not self.journal.exists():
+                self.wait(self.ports[0], active(self.path.read_text(), self.ports))
+                return
+            state = json.loads(self.journal.read_text())
+            if (not isinstance(state, dict)
+                    or set(state) != {"version", "ports", "old", "target"}
+                    or type(state["version"]) is not int or state["version"] != 1
+                    or state["ports"] != list(self.ports)
+                    or state["old"] not in ("blue", "green")
+                    or state["target"] not in ("blue", "green")
+                    or state["old"] == state["target"]):
+                raise CutoverError("Invalid cutover journal; manual intervention required")
+            active(self.path.read_text(), self.ports)
+            self.restore(state["old"])
+            self.clear()
+
     def init(self, slot):
         with self.locked():
+            self.require_clean()
             if self.path.exists() or (self.directory / "nginx.pid").exists():
                 raise CutoverError("Candidate already initialized")
             self.wait(self.ports[1 if slot == "blue" else 2])
@@ -148,12 +193,14 @@ class Controller:
 
     def switch(self, target):
         with self.locked():
+            self.require_clean()
             previous = self.path.read_text()
             old = active(previous, self.ports)
             self.wait(self.ports[0], old)
             if old == target:
                 return
             self.wait(self.ports[1 if target == "blue" else 2])
+            self.record(old, target)
             try:
                 write_atomic(self.path, config(target, self.ports))
                 self.command("-t")
@@ -161,24 +208,24 @@ class Controller:
                 self.wait(self.ports[0], target)
             except Exception:
                 try:
-                    write_atomic(self.path, previous)
-                    self.command("-t")
-                    self.command("-s", "reload")
-                    self.wait(self.ports[0], old)
+                    self.restore(old)
+                    self.clear()
                 except Exception:
                     raise CutoverError("Rollback failed: operator intervention required") from None
                 raise CutoverError("Switch failed; previous slot restored") from None
+            self.clear()
             # Never stop either backend; the operator must prove drain separately.
 
     def stop(self):
         with self.locked():
+            self.require_clean()
             active(self.path.read_text(), self.ports)
             self.command("-s", "quit")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("init", "switch", "stop"))
+    parser.add_argument("action", choices=("init", "switch", "recover", "stop"))
     parser.add_argument("--directory", required=True)
     parser.add_argument("--ports", type=int, nargs=3, required=True, metavar=("PROXY", "BLUE", "GREEN"))
     parser.add_argument("--host", required=True)
@@ -186,8 +233,8 @@ def main():
     args = parser.parse_args()
     try:
         controller = Controller(args.directory, args.ports, args.host, os.environ.get("HOOKSTRIDE_PROBE_TOKEN"))
-        if args.action == "stop":
-            controller.stop()
+        if args.action in ("stop", "recover"):
+            getattr(controller, args.action)()
         else:
             getattr(controller, args.action)(args.slot)
     except (CutoverError, OSError, ValueError, subprocess.SubprocessError):
