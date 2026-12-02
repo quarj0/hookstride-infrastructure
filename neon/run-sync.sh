@@ -10,6 +10,9 @@ image=$(cat "$DIR/image-id")
 [[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
 exec 9>/run/lock/hookstride-neon-sync.lock
 flock -n 9
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  /bin/bash /opt/hookstride-infrastructure/bootstrap/operator-image.sh ensure "$image"
+fi
 [[ ! -e "$DIR/PROMOTED" ]]
 docker run --rm --name hookstride-neon-sync-job --network coolify \
   --user 10001:10001 --read-only --cap-drop ALL --security-opt no-new-privileges \

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Hookstride database operator image after boot and periodically
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=60s
+AccuracySec=10s
+Unit=hookstride-operator-image.service
+
+[Install]
+WantedBy=timers.target

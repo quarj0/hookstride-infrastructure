@@ -7,6 +7,9 @@ image=$(cat "$dir/image-id")
 [[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
 exec 9>/run/lock/hookstride-portable-backup.lock
 flock -n 9
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  /bin/bash /opt/hookstride-infrastructure/bootstrap/operator-image.sh ensure "$image"
+fi
 # Prevent simultaneous use with the Coolify backup resource on this host.
 inventory=$(docker ps -q --filter label=com.docker.compose.service=database-backup) || { echo "Cannot read Docker inventory." >&2; exit 1; }
 [[ -z $inventory ]] || {
