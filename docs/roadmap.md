@@ -16,6 +16,8 @@
 - [x] Implement signed encrypted archive manifests and isolated weekly restore tooling.
 - [ ] Transactionally captured backup-time sequence/row manifest (requires application operator changes).
 - [ ] Rehearse production/staging deployments without real deliveries or payments.
+- [x] Implement external sampled readiness and authenticated continuity gate (candidate; CI/review pending).
+- [ ] Inventory live proxy and service lifecycle; implement and verify isolated API slot cutover, draining and rollback (see [deployment continuity](deployment-continuity.md)).
 - [x] Implement encrypted secret-bundle recovery and replacement-host preparation.
 - [ ] Activate and verify independent key custody, remote retention and weekly recovery timer.
 - [ ] Measure recovery time and validate cutover/reconciliation.
