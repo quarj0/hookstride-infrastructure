@@ -120,7 +120,9 @@ class Controller:
                     raise CutoverError("Unexpected response or active slot")
                 if path.endswith("/me/"):
                     data = json.loads(response.read(65537))
-                    if not isinstance(data, dict) or not isinstance(data.get("email"), str) or not data["email"]:
+                    user = data.get("user") if isinstance(data, dict) else None
+                    email = user.get("email") if isinstance(user, dict) else None
+                    if not isinstance(email, str) or not email.strip():
                         raise CutoverError("Invalid authenticated profile")
 
     def wait(self, port, expected=None):

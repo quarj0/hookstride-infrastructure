@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import pathlib
 import unittest
 from unittest.mock import patch
@@ -34,6 +35,20 @@ class ContinuityTests(unittest.TestCase):
     def test_redirect_is_rejected(self):
         handler = module.NoRedirect()
         self.assertIsNone(handler.redirect_request(None, None, 302, "", {}, "https://other.example"))
+
+    def test_requires_a_nested_authenticated_profile(self):
+        for payload, expected in (
+            ({"user": {"email": "fixture@example.invalid"}, "memberships": []}, (True, "ok")),
+            ({"email": "flat@example.invalid"}, (False, "invalid_profile")),
+            ({"user": {"email": " "}}, (False, "invalid_profile")),
+            ({"user": None}, (False, "invalid_profile")),
+        ):
+            with self.subTest(payload=payload):
+                with patch.object(module.urllib.request, "build_opener") as opener:
+                    response = opener.return_value.open.return_value.__enter__.return_value
+                    response.status = 200
+                    response.read.return_value = json.dumps(payload).encode()
+                    self.assertEqual(module.probe(module.ORIGINS[0], "/control/v1/me/", "fixture", 1), expected)
 
     def test_transport_error_does_not_leak_message(self):
         with patch.object(module.urllib.request, "build_opener") as opener:

@@ -45,7 +45,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 code = 503
         else:
             code = 404
-        payload = json.dumps({"email": "synthetic@example.invalid", "slot": self.server.slot}).encode()
+        payload = json.dumps({
+            "user": {"email": "synthetic@example.invalid"},
+            "memberships": [],
+            "slot": self.server.slot,
+        }).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
@@ -54,6 +58,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 class Tests(unittest.TestCase):
+    def test_controller_probes_the_real_profile_shape(self):
+        server = Server(("127.0.0.1", 0), Handler)
+        server.slot = "blue"
+        server.unhealthy = threading.Event()
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                ports = (server.server_port, 18081, 18082)
+                if len(set(ports)) < 3:
+                    ports = (server.server_port, 38081, 38082)
+                controller = module.Controller(directory, ports, "synthetic.example.invalid", TOKEN)
+                controller.probe(server.server_port)
+                with patch.object(controller, "token", "invalid-synthetic-token"):
+                    with self.assertRaises(urllib.error.HTTPError) as denied:
+                        controller.probe(server.server_port)
+                    self.assertEqual(denied.exception.code, 401)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
     def test_reload_and_rollback_under_concurrency(self):
         servers = []
         with tempfile.TemporaryDirectory(prefix="hookstride-cutover-") as directory:
