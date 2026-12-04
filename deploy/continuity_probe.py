@@ -29,7 +29,9 @@ def probe(origin, path, token, timeout):
                 return False, "http_" + str(response.status)
             if token:
                 data = json.loads(response.read(65537))
-                if not isinstance(data, dict) or not isinstance(data.get("email"), str) or not data["email"]:
+                user = data.get("user") if isinstance(data, dict) else None
+                email = user.get("email") if isinstance(user, dict) else None
+                if not isinstance(email, str) or not email.strip():
                     return False, "invalid_profile"
             return True, "ok"
     except urllib.error.HTTPError as exc:
