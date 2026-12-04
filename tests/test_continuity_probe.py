@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import pathlib
 import unittest
 from unittest.mock import patch
@@ -30,6 +31,33 @@ class ContinuityTests(unittest.TestCase):
     def test_single_authenticated_failure_fails_gate(self):
         self.assertEqual(self.exercise(lambda path, now:
             (False, "http_502") if path == "/control/v1/me/" and now == 1 else (True, "ok")), 1)
+
+    def test_authenticated_profile_uses_nested_user_email(self):
+        value = {
+            "user": {"email": "staging-probe@example.invalid"},
+            "memberships": [],
+            "support_staff": False,
+        }
+        self.assertEqual(self.probe_profile(value), (True, "ok"))
+
+    def test_profile_without_valid_nested_user_is_rejected(self):
+        for value in (
+            {"email": "wrong-contract@example.invalid"},
+            {"user": None},
+            {"user": []},
+            {"user": {"email": 123}},
+            {"user": {"email": "   "}},
+            [],
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(self.probe_profile(value), (False, "invalid_profile"))
+
+    def probe_profile(self, value):
+        with patch.object(module.urllib.request, "build_opener") as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = json.dumps(value).encode("utf-8")
+            return module.probe(module.ORIGINS[1], "/control/v1/me/", "synthetic", 1)
 
     def test_redirect_is_rejected(self):
         handler = module.NoRedirect()
